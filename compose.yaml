@@ -1,0 +1,19 @@
+services:
+  pi-web:
+    image: ghcr.io/mrleecha/pi-web:latest
+    restart: unless-stopped
+    environment:
+      PORT: "${PORT:-30141}"
+      PI_WEB_HOSTNAME: "${PI_WEB_HOSTNAME:-0.0.0.0}"
+      PI_WEB_APP_NAME: "${PI_WEB_APP_NAME:-Pi Web}"
+      PI_WEB_PASSWORD: "${PI_WEB_PASSWORD:-}"
+      PI_WEB_SKIP_VERSION_CHECK: "1"
+      PI_WEB_NO_OPEN: "1"
+    ports:
+      - "127.0.0.1:${PORT:-30141}:${PORT:-30141}"
+    volumes:
+      - type: bind
+        source: ${PI_WEB_HOME:-./pi-home}
+        target: /home/node
+        bind:
+          create_host_path: false
