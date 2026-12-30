@@ -9,6 +9,8 @@ services:
       PI_WEB_PASSWORD: "${PI_WEB_PASSWORD:-}"
       PI_WEB_SKIP_VERSION_CHECK: "1"
       PI_WEB_NO_OPEN: "1"
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
     ports:
       - "127.0.0.1:${PORT:-30141}:${PORT:-30141}"
     volumes:

@@ -20,22 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Resolve latest versions
+      - name: Resolve latest pi-web version
         id: versions
         run: |
           set -euo pipefail
           pi_web_version="$(curl -fsSL https://registry.npmjs.org/@agegr%2Fpi-web/latest | jq -r .version)"
-          hugo_version="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/gohugoio/hugo/releases/latest | sed 's#.*/tag/v##')"
-          gh_version="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/cli/cli/releases/latest | sed 's#.*/tag/v##')"
           test -n "$pi_web_version"
-          test -n "$hugo_version"
-          test -n "$gh_version"
-          {
-            echo "pi_web_version=$pi_web_version"
-            echo "hugo_version=$hugo_version"
-            echo "gh_version=$gh_version"
-          } >> "$GITHUB_OUTPUT"
-          echo "pi-web=$pi_web_version hugo=$hugo_version gh=$gh_version"
+          echo "pi_web_version=$pi_web_version" >> "$GITHUB_OUTPUT"
+          echo "pi-web=$pi_web_version"
 
       - uses: docker/setup-qemu-action@v4
 
@@ -58,7 +50,5 @@ jobs:
           tags: ghcr.io/${{ github.repository }}:latest
           build-args: |
             PI_WEB_VERSION=${{ steps.versions.outputs.pi_web_version }}
-            HUGO_VERSION=${{ steps.versions.outputs.hugo_version }}
-            GH_VERSION=${{ steps.versions.outputs.gh_version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
