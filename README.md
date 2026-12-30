@@ -67,13 +67,12 @@ Other paths such as `~/.ssh`, `~/.gitconfig`, `~/.agents/skills`, or project fil
 
 ## PATH and `$HOME/.local/bin`
 
-If `$HOME/.local/bin` exists (for example created in the host `pi-home` directory), it is added to `PATH`:
+The image's `PATH` includes `/home/node/.local/bin` before the system directories, so:
 
-- For the main container process and non-interactive shells via the image's `PATH` environment variable, so pi-web, its terminal/agent shells, `bash -c`, `sh -c`, and `docker exec` child processes inherit it.
-- For login shells via `/etc/profile.d/00-home-local-bin.sh` (which runs after Debian's `/etc/profile` sets its default PATH).
-- For non-login interactive bash shells via `/etc/bash.bashrc`, which sources the same profile script.
+- The main container process, pi-web, its terminal/agent shells, non-interactive shells (`bash -c`, `sh -c`), and non-login interactive shells inherit it from the image environment.
+- Login shells rebuild `PATH` in Debian's `/etc/profile`; the standard Debian `~/.profile` snippet then adds `$HOME/.local/bin` again when the directory exists. If you replace `~/.profile` with a custom file, keep an equivalent snippet; if `~/.bash_profile` or `~/.bash_login` exists, bash reads that instead of `~/.profile`, so make sure it adds `~/.local/bin` or sources `~/.profile`.
 
-The directory is not pre-created by the image. The helper avoids prepending a duplicate when the user's login profile (for example the Debian `.profile` snippet) already adds `$HOME/.local/bin`; existing host homes and pi-web's login-shell terminal therefore keep a single entry. `bash-completion` is not installed; no custom shell aliases are configured, and `ls` uses bash's default color setup from the Debian `.bashrc`.
+The directory is not pre-created by the image. `bash-completion` is not installed; no custom shell aliases are configured, and `ls` uses bash's default color setup from the Debian `.bashrc`.
 
 ## Environment variables
 

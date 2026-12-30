@@ -64,10 +64,7 @@ RUN usermod -aG sudo node \
     && visudo -cf /etc/sudoers.d/node
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY local-bin-path.sh /etc/profile.d/00-home-local-bin.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
-    && chmod 0644 /etc/profile.d/00-home-local-bin.sh \
-    && printf '\n# Add $HOME/.local/bin to PATH in interactive bash shells.\nif [ -r /etc/profile.d/00-home-local-bin.sh ]; then\n  . /etc/profile.d/00-home-local-bin.sh\nfi\n' >> /etc/bash.bashrc \
     && mkdir -p /opt/pi-web-home-seed/.pi/agent \
         /opt/pi-web-home-seed/pi-cwd \
     && if [ -d /etc/skel ]; then cp -a /etc/skel/. /opt/pi-web-home-seed/; fi \
