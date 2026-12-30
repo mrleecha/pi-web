@@ -6,7 +6,12 @@ Debian Trixie + Node.js 26 image for [pi-web](https://github.com/agegr/pi-web), 
 ghcr.io/mrleecha/pi-web:latest
 ```
 
-The image includes `bash`, `bash-completion`, `ca-certificates`, `curl`, `gettext`, `git`, `iproute2`, `iputils-ping`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
+The image includes `bash`, `bash-completion`, `ca-certificates`, `curl`, `gettext`, `git`, `gh`, `iproute2`, `iputils-ping`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
+
+APT repositories are configured for:
+
+- GitHub CLI (`https://cli.github.com/packages`), with `gh` installed from it
+- Hugo (`https://hugo-apt.8hob.io`, suffix `latest main`), with its keyring and source list prepared but Hugo itself **not** installed; run `sudo apt update && sudo apt install hugo` inside the container if you need it
 
 ## Run with Compose
 
