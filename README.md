@@ -15,19 +15,20 @@ Create the host directories that are bind-mounted into the container, then start
 ```sh
 mkdir -p pi-home/agent pi-home/cwd
 chmod 700 pi-home/agent pi-home/cwd
-cp .env.example .env
-# optionally set PI_WEB_PASSWORD in .env
 docker compose up -d
 ```
 
-Open <http://127.0.0.1:30141> (or the `PORT` you configured).
+Open <http://127.0.0.1:30141>.
+
+No `.env` file is required: `compose.yaml` contains no environment variables and runs the image with its built-in defaults (including port `30141`). To override an environment variable, either pass it with `docker run -e ...` or add an `environment:` section to `compose.yaml` yourself.
 
 ### PUID / PGID
 
 The entrypoint starts as root only long enough to set the container's `node` user to `PUID`/`PGID` (default `1000:1000`) and then drops privileges to `node` before starting pi-web.
 
 - **Linux host (bind mount)**: file ownership uses real numeric UID/GID. Set `PUID`/`PGID` to match the owner of the host directories (`pi-home/agent` and `pi-home/cwd`), for example `PUID=1001` and `PGID=1001`, and make the host directories owned by that UID/GID.
-- **OrbStack / macOS**: OrbStack dynamically maps bind-mount ownership, so leave `PUID=1000` and `PGID=1000` (do not set macOS `501:20`; GID 20 is used by `dialout` in Debian).
+- **OrbStack / macOS**: OrbStack dynamically maps bind-mount ownership, so leave the defaults (`1000:1000`; do not set macOS `501:20`; GID 20 is used by `dialout` in Debian).
+- `compose.yaml` does not declare environment variables; pass these with `docker run -e PUID=... -e PGID=...` or add an `environment:` block to `compose.yaml` if you need to override them with Compose.
 - Do not add `user:` to the Compose service; the entrypoint handles the UID/GID switch itself.
 
 The container image's default user is `root` because the entrypoint needs to start as root; pi-web itself runs as `node`. To open a `node` shell manually:
@@ -73,14 +74,21 @@ The image does not pre-create `~/.agents/skills`; pi-web and pi create runtime d
 
 ## Environment variables
 
+The container accepts pi-web-related environment variables plus `PUID` and `PGID`. Built-in defaults:
+
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `PI_WEB_PASSWORD` | unset | Optional browser login password. If exposed beyond localhost, set a strong password. |
+| `PI_WEB_PASSWORD` | empty | Optional browser login password. If exposed beyond localhost, set a strong password. |
 | `PI_WEB_HOSTNAME` | `0.0.0.0` | Container listen address. |
 | `PI_WEB_APP_NAME` | `Pi Web` | PWA / application name. |
-| `PORT` | `30141` | Container listen port and host port mapped on `127.0.0.1`. |
+| `PI_WEB_ALLOWED_HOSTS` | empty | Comma-separated extra hostnames accepted by pi-web (for example a reverse proxy hostname). |
+| `PORT` | `30141` | Container listen port; with `compose.yaml` the host port mapping is also `30141` on `127.0.0.1`. |
+| `PI_WEB_SKIP_VERSION_CHECK` | `1` | Disables pi-web's update check. |
+| `PI_WEB_NO_OPEN` | `1` | Prevents pi-web from trying to open a browser. |
 | `PUID` | `1000` | UID assigned to the container's `node` user. |
 | `PGID` | `1000` | GID assigned to the container's `node` user. |
+
+Other pi-web environment variables can also be passed through. To change the listening port with `docker run`, pass `-e PORT=<port>` and adjust the `-p` host mapping accordingly; with `compose.yaml`, edit the port mapping or use `docker run`.
 
 ## Docker workflow
 

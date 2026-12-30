@@ -10,10 +10,14 @@ ENV NODE_ENV=production \
     HOME=/home/node \
     SHELL=/bin/bash \
     PORT=30141 \
+    PI_WEB_PASSWORD= \
     PI_WEB_HOSTNAME=0.0.0.0 \
     PI_WEB_APP_NAME="Pi Web" \
+    PI_WEB_ALLOWED_HOSTS= \
     PI_WEB_SKIP_VERSION_CHECK=1 \
-    PI_WEB_NO_OPEN=1
+    PI_WEB_NO_OPEN=1 \
+    PUID=1000 \
+    PGID=1000
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
