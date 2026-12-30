@@ -19,6 +19,8 @@ ENV NODE_ENV=production \
     PUID=1000 \
     PGID=1000
 
+ENV PATH="/home/node/.local/bin:${PATH}"
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && mkdir -p /etc/apt/keyrings /etc/apt/sources.list.d \
@@ -26,14 +28,9 @@ RUN apt-get update \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
     && chmod 644 /etc/apt/sources.list.d/github-cli.list \
-    && curl -fsSL -o /etc/apt/keyrings/hugo.gpg https://hugo-apt.8hob.io/signing-key \
-    && chmod 644 /etc/apt/keyrings/hugo.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/hugo.gpg] https://hugo-apt.8hob.io latest main" > /etc/apt/sources.list.d/hugo.list \
-    && chmod 644 /etc/apt/sources.list.d/hugo.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         bash \
-        bash-completion \
         ca-certificates \
         curl \
         gettext \
@@ -67,8 +64,10 @@ RUN usermod -aG sudo node \
     && visudo -cf /etc/sudoers.d/node
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY local-bin-path.sh /etc/profile.d/00-home-local-bin.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
-    && printf '\n# Enable programmable completion for interactive bash shells.\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  fi\nfi\n' >> /etc/bash.bashrc \
+    && chmod 0644 /etc/profile.d/00-home-local-bin.sh \
+    && printf '\n# Add $HOME/.local/bin to PATH in interactive bash shells.\nif [ -r /etc/profile.d/00-home-local-bin.sh ]; then\n  . /etc/profile.d/00-home-local-bin.sh\nfi\n' >> /etc/bash.bashrc \
     && mkdir -p /opt/pi-web-home-seed/.pi/agent \
         /opt/pi-web-home-seed/pi-cwd \
     && if [ -d /etc/skel ]; then cp -a /etc/skel/. /opt/pi-web-home-seed/; fi \

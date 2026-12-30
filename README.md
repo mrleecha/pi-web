@@ -6,12 +6,9 @@ Debian Trixie + Node.js 26 image for [pi-web](https://github.com/agegr/pi-web), 
 ghcr.io/mrleecha/pi-web:latest
 ```
 
-The image includes `bash`, `bash-completion`, `ca-certificates`, `curl`, `gettext`, `git`, `gh`, `iproute2`, `iputils-ping`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
+The image includes `bash`, `ca-certificates`, `curl`, `gettext`, `git`, `gh`, `iproute2`, `iputils-ping`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
 
-APT repositories are configured for:
-
-- GitHub CLI (`https://cli.github.com/packages`), with `gh` installed from it
-- Hugo (`https://hugo-apt.8hob.io`, suffix `latest main`), with its keyring and source list prepared but Hugo itself **not** installed; run `sudo apt update && sudo apt install hugo` inside the container if you need it
+An APT repository is configured for GitHub CLI (`https://cli.github.com/packages`), with `gh` installed from it.
 
 ## Run with Compose
 
@@ -68,9 +65,15 @@ docker run --rm -p 127.0.0.1:30141:30141 \
 
 Other paths such as `~/.ssh`, `~/.gitconfig`, `~/.agents/skills`, or project files can simply live inside the host `pi-home` directory (or be bind-mounted separately if desired).
 
-## Bash completion
+## PATH and `$HOME/.local/bin`
 
-`bash-completion` is installed and enabled for interactive bash shells. No custom aliases are installed; `ls` uses bash's default color setup from the Debian `.bashrc`.
+If `$HOME/.local/bin` exists (for example created in the host `pi-home` directory), it is added to `PATH`:
+
+- For the main container process and non-interactive shells via the image's `PATH` environment variable, so pi-web, its terminal/agent shells, `bash -c`, `sh -c`, and `docker exec` child processes inherit it.
+- For login shells via `/etc/profile.d/00-home-local-bin.sh` (which runs after Debian's `/etc/profile` sets its default PATH).
+- For non-login interactive bash shells via `/etc/bash.bashrc`, which sources the same profile script.
+
+The directory is not pre-created by the image. `bash-completion` is not installed; no custom shell aliases are configured, and `ls` uses bash's default color setup from the Debian `.bashrc`.
 
 ## Environment variables
 
