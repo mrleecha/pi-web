@@ -73,7 +73,7 @@ If `$HOME/.local/bin` exists (for example created in the host `pi-home` director
 - For login shells via `/etc/profile.d/00-home-local-bin.sh` (which runs after Debian's `/etc/profile` sets its default PATH).
 - For non-login interactive bash shells via `/etc/bash.bashrc`, which sources the same profile script.
 
-The directory is not pre-created by the image. `bash-completion` is not installed; no custom shell aliases are configured, and `ls` uses bash's default color setup from the Debian `.bashrc`.
+The directory is not pre-created by the image. The helper avoids prepending a duplicate when the user's login profile (for example the Debian `.profile` snippet) already adds `$HOME/.local/bin`; existing host homes and pi-web's login-shell terminal therefore keep a single entry. `bash-completion` is not installed; no custom shell aliases are configured, and `ls` uses bash's default color setup from the Debian `.bashrc`.
 
 ## Environment variables
 
