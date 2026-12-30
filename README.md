@@ -6,15 +6,15 @@ Debian Trixie + Node.js 26 image for [pi-web](https://github.com/agegr/pi-web), 
 ghcr.io/mrleecha/pi-web:latest
 ```
 
-The image includes `bash`, `bash-completion`, `bat`, `ca-certificates`, `curl`, `eza`, `gettext`, `git`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
+The image includes `bash`, `bash-completion`, `ca-certificates`, `curl`, `gettext`, `git`, `iproute2`, `iputils-ping`, `jq`, `lsof`, `net-tools`, `openssh-client`, `procps`, `python3`, `ripgrep`, `sudo`, `vim`, and `wget`, plus the latest pi-web npm release. The `node` user has passwordless sudo.
 
 ## Run with Compose
 
-Create the host directory that will be bind-mounted to `/home/node`, then start the service:
+Create the host directories that are bind-mounted into the container, then start the service:
 
 ```sh
-mkdir -p pi-home
-chmod 700 pi-home
+mkdir -p pi-home/agent pi-home/cwd
+chmod 700 pi-home/agent pi-home/cwd
 cp .env.example .env
 # optionally set PI_WEB_PASSWORD in .env
 docker compose up -d
@@ -26,7 +26,7 @@ Open <http://127.0.0.1:30141> (or the `PORT` you configured).
 
 The entrypoint starts as root only long enough to set the container's `node` user to `PUID`/`PGID` (default `1000:1000`) and then drops privileges to `node` before starting pi-web.
 
-- **Linux host (bind mount)**: file ownership uses real numeric UID/GID. Set `PUID`/`PGID` to match the owner of the host directory, for example `PUID=1001` and `PGID=1001`, and make the host directory owned by that UID/GID.
+- **Linux host (bind mount)**: file ownership uses real numeric UID/GID. Set `PUID`/`PGID` to match the owner of the host directories (`pi-home/agent` and `pi-home/cwd`), for example `PUID=1001` and `PGID=1001`, and make the host directories owned by that UID/GID.
 - **OrbStack / macOS**: OrbStack dynamically maps bind-mount ownership, so leave `PUID=1000` and `PGID=1000` (do not set macOS `501:20`; GID 20 is used by `dialout` in Debian).
 - Do not add `user:` to the Compose service; the entrypoint handles the UID/GID switch itself.
 
@@ -36,29 +36,40 @@ The container image's default user is `root` because the entrypoint needs to sta
 docker compose exec -u node pi-web bash
 ```
 
-## Bind mount behavior
+## Persistence with bind mounts
 
-`PI_WEB_HOME` (default `./pi-home`) is mounted at `/home/node`, so Pi Web configuration, credentials, sessions, skills and working files persist on the host and can be edited there directly.
+`compose.yaml` bind-mounts the two runtime paths that hold persistent pi-web data:
 
-On startup, the entrypoint:
+| Host path | Container path | Contents |
+| --- | --- | --- |
+| `./pi-home/agent` | `/home/node/.pi/agent` | Pi/pi-web configuration, credentials, sessions, extensions, MCP settings, and other agent-scoped state |
+| `./pi-home/cwd` | `/home/node/pi-cwd` | Default new-session directories (`~/pi-cwd/YYYYMMDD`) and the starter project |
 
-- creates missing `.pi/agent`, `.agents/skills` and `pi-cwd` directories;
-- copies missing skeleton files (such as `.bashrc` and `.profile`) on first run;
-- never overwrites or deletes existing files in the host directory.
+The host directories can start empty: the container writes data into them as pi-web/pi is used, and existing files in them are left untouched. Do not bind-mount your entire host `$HOME`; keep these directories dedicated because they contain sensitive credentials and session history.
 
-Use a dedicated directory rather than bind-mounting your real host `$HOME`. The directory contains sensitive data such as provider credentials and session history; keep it private and back it up appropriately.
-
-## Shell aliases and completion
-
-Interactive bash shells (including `docker compose exec -u node pi-web bash` and pi-web's web terminal) load `/etc/pi-web.bashrc` and `bash-completion`:
+When running with `docker run`, mount the same two paths explicitly:
 
 ```sh
-alias ls='eza -g --icons --git --group-directories-first'
-alias ll='eza -glh --icons --git --group-directories-first'
-alias l='eza -glah --icons --git --group-directories-first'
-alias lt='eza --tree --level=2 --icons'
-alias cat='batcat -pp'
+mkdir -p pi-agent pi-cwd
+docker run --rm -p 127.0.0.1:30141:30141 \
+  -e PI_WEB_PASSWORD= \
+  -v "$PWD/pi-agent:/home/node/.pi/agent" \
+  -v "$PWD/pi-cwd:/home/node/pi-cwd" \
+  ghcr.io/mrleecha/pi-web:latest
 ```
+
+Additional host paths can be bind-mounted as needed, for example:
+
+- `~/.ssh:/home/node/.ssh` — SSH keys and `known_hosts` for cloning private repositories (ensure the container user can read the private key and write `known_hosts` when needed; permissions should be `700` on the directory and `600` on private keys)
+- `~/.gitconfig:/home/node/.gitconfig` — Git configuration
+- `~/.agents/skills:/home/node/.agents/skills` — only if you use global Agent Skills; the image does not pre-create this directory
+- A project directory mounted at the same absolute path inside the container, if sessions should use it directly
+
+The image does not pre-create `~/.agents/skills`; pi-web and pi create runtime data on demand.
+
+## Bash completion
+
+`bash-completion` is installed and enabled for interactive bash shells. No custom aliases are installed; `ls` uses bash's default color setup from the Debian `.bashrc`.
 
 ## Environment variables
 
@@ -70,8 +81,6 @@ alias cat='batcat -pp'
 | `PORT` | `30141` | Container listen port and host port mapped on `127.0.0.1`. |
 | `PUID` | `1000` | UID assigned to the container's `node` user. |
 | `PGID` | `1000` | GID assigned to the container's `node` user. |
-| `PI_WEB_SKIP_VERSION_CHECK` | `1` | Fixed value in the image. |
-| `PI_WEB_NO_OPEN` | `1` | Fixed value in the image. |
 
 ## Docker workflow
 
@@ -83,10 +92,11 @@ Each build resolves the latest pi-web npm release and passes the version as a bu
 
 ```sh
 docker build -t pi-web:latest .
-mkdir -p pi-home
+mkdir -p pi-home/agent pi-home/cwd
 docker run --rm -p 127.0.0.1:30141:30141 \
   -e PI_WEB_PASSWORD= \
-  -v "$PWD/pi-home:/home/node" \
+  -v "$PWD/pi-home/agent:/home/node/.pi/agent" \
+  -v "$PWD/pi-home/cwd:/home/node/pi-cwd" \
   pi-web:latest
 ```
 

@@ -1,5 +1,0 @@
-alias ls='eza -g --icons --git --group-directories-first'
-alias ll='eza -glh --icons --git --group-directories-first'
-alias l='eza -glah --icons --git --group-directories-first'
-alias lt='eza --tree --level=2 --icons'
-alias cat='batcat -pp'

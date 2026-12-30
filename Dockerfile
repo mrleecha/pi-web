@@ -19,12 +19,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         bash \
         bash-completion \
-        bat \
         ca-certificates \
         curl \
-        eza \
         gettext \
         git \
+        iproute2 \
+        iputils-ping \
         jq \
         lsof \
         net-tools \
@@ -51,23 +51,13 @@ RUN usermod -aG sudo node \
     && visudo -cf /etc/sudoers.d/node
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY pi-web.bashrc /etc/pi-web.bashrc
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
-    && printf '\n# Enable programmable completion and Pi Web aliases.\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  fi\nfi\n[ -r /etc/pi-web.bashrc ] && . /etc/pi-web.bashrc\nif [ -n "${PS1-}" ]; then\n  case "${PROMPT_COMMAND-}" in\n    *"/etc/pi-web.bashrc"*) ;;\n    *) PROMPT_COMMAND=". /etc/pi-web.bashrc${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;\n  esac\nfi\n' >> /etc/bash.bashrc \
-    && mkdir -p /opt/pi-web-home-seed/.pi/agent \
-        /opt/pi-web-home-seed/.agents/skills \
-        /opt/pi-web-home-seed/pi-cwd \
-    && if [ -d /etc/skel ]; then cp -a /etc/skel/. /opt/pi-web-home-seed/; fi \
-    && printf '\n[ -r /etc/pi-web.bashrc ] && . /etc/pi-web.bashrc\n' >> /opt/pi-web-home-seed/.bashrc \
-    && chown -R node:node /opt/pi-web-home-seed \
-    && mkdir -p /home/node/.pi/agent \
-        /home/node/.agents/skills \
-        /home/node/pi-cwd \
-    && printf '\n[ -r /etc/pi-web.bashrc ] && . /etc/pi-web.bashrc\n' >> /home/node/.bashrc \
+    && printf '\n# Enable programmable completion for interactive bash shells.\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  fi\nfi\n' >> /etc/bash.bashrc \
+    && mkdir -p /home/node/.pi/agent /home/node/pi-cwd \
     && chown -R node:node /home/node
 
 # The entrypoint starts as root to apply PUID/PGID to the node user and then
-# drops privileges to node before initializing HOME and running pi-web.
+# drops privileges to node before checking mounted directories and running pi-web.
 USER root
 WORKDIR /home/node
 
