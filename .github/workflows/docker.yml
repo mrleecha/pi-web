@@ -14,12 +14,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-push:
+  resolve:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      pi_web_version: ${{ steps.versions.outputs.pi_web_version }}
     steps:
-      - uses: actions/checkout@v7
-
       - name: Resolve latest pi-web version
         id: versions
         run: |
@@ -29,7 +29,22 @@ jobs:
           echo "pi_web_version=$pi_web_version" >> "$GITHUB_OUTPUT"
           echo "pi-web=$pi_web_version"
 
-      - uses: docker/setup-qemu-action@v4
+  build:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v4
 
@@ -40,15 +55,67 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ghcr.io/${{ github.repository }}:latest
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
-            PI_WEB_VERSION=${{ steps.versions.outputs.pi_web_version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            PI_WEB_VERSION=${{ needs.resolve.outputs.pi_web_version }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+
+      - name: Export digest
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          test -n "$digest"
+          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create multi-arch manifest
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          set -euo pipefail
+          args=()
+          for file in *; do
+            test -f "$file"
+            args+=("ghcr.io/${{ github.repository }}@sha256:$file")
+          done
+          test "${#args[@]}" -eq 2
+          docker buildx imagetools create \
+            --tag ghcr.io/${{ github.repository }}:latest \
+            "${args[@]}"
+
+      - name: Inspect manifest
+        run: docker buildx imagetools inspect ghcr.io/${{ github.repository }}:latest
