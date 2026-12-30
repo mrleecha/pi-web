@@ -10,11 +10,11 @@ The image includes `bash`, `bash-completion`, `ca-certificates`, `curl`, `gettex
 
 ## Run with Compose
 
-Create the host directories that are bind-mounted into the container, then start the service:
+Create the host directory that will be bind-mounted to `/home/node`, then start the service:
 
 ```sh
-mkdir -p pi-home/agent pi-home/cwd
-chmod 700 pi-home/agent pi-home/cwd
+mkdir -p pi-home
+chmod 700 pi-home
 docker compose up -d
 ```
 
@@ -26,7 +26,7 @@ No `.env` file is required: `compose.yaml` contains no environment variables and
 
 The entrypoint starts as root only long enough to set the container's `node` user to `PUID`/`PGID` (default `1000:1000`) and then drops privileges to `node` before starting pi-web.
 
-- **Linux host (bind mount)**: file ownership uses real numeric UID/GID. Set `PUID`/`PGID` to match the owner of the host directories (`pi-home/agent` and `pi-home/cwd`), for example `PUID=1001` and `PGID=1001`, and make the host directories owned by that UID/GID.
+- **Linux host (bind mount)**: file ownership uses real numeric UID/GID. Set `PUID`/`PGID` to match the owner of the host directory (`pi-home`), for example `PUID=1001` and `PGID=1001`, and make the host directory owned by that UID/GID.
 - **OrbStack / macOS**: OrbStack dynamically maps bind-mount ownership, so leave the defaults (`1000:1000`; do not set macOS `501:20`; GID 20 is used by `dialout` in Debian).
 - `compose.yaml` does not declare environment variables; pass these with `docker run -e PUID=... -e PGID=...` or add an `environment:` block to `compose.yaml` if you need to override them with Compose.
 - Do not add `user:` to the Compose service; the entrypoint handles the UID/GID switch itself.
@@ -37,36 +37,31 @@ The container image's default user is `root` because the entrypoint needs to sta
 docker compose exec -u node pi-web bash
 ```
 
-## Persistence with bind mounts
+## Persistence: bind-mount the entire `$HOME`
 
-`compose.yaml` bind-mounts the two runtime paths that hold persistent pi-web data:
+`compose.yaml` bind-mounts the host directory `./pi-home` to `/home/node` (the container's `$HOME`), so all Pi Web/pi configuration, credentials, sessions, skills, SSH keys, dotfiles, and working files under `$HOME` persist on the host and can be edited there directly.
 
-| Host path | Container path | Contents |
-| --- | --- | --- |
-| `./pi-home/agent` | `/home/node/.pi/agent` | Pi/pi-web configuration, credentials, sessions, extensions, MCP settings, and other agent-scoped state |
-| `./pi-home/cwd` | `/home/node/pi-cwd` | Default new-session directories (`~/pi-cwd/YYYYMMDD`) and the starter project |
+Initialization behavior:
 
-The host directories can start empty: the container writes data into them as pi-web/pi is used, and existing files in them are left untouched. Do not bind-mount your entire host `$HOME`; keep these directories dedicated because they contain sensitive credentials and session history.
+- **First start with an empty host directory**: the entrypoint fills it from the image seed: basic shell dotfiles (`.bashrc`, `.profile`, `.bash_logout`), `.pi/agent`, and `pi-cwd`. pi-web/pi then write their runtime data there as you use the service.
+- **Later starts / container upgrades or recreations**: if the host directory contains any meaningful content (any entry other than `.DS_Store`, `Thumbs.db`, or `lost+found`), initialization is skipped and existing content is used as-is. Existing files are never overwritten.
+- To force re-initialization, start with an empty (or metadata-only) host directory; back up or move existing data first.
+- The image does not pre-create `~/.agents/skills`; create it inside the host directory only if you use global Agent Skills.
 
-When running with `docker run`, mount the same two paths explicitly:
+Use a dedicated host directory, not your real host `$HOME`. The directory contains sensitive data such as provider credentials and session history; keep it private (`700`) and back it up appropriately.
+
+To place existing Pi/pi-web configuration into a fresh deployment, copy the previous `~/.pi/agent` (and optionally `.bashrc`, `.ssh`, `.gitconfig`, `.agents/skills`, `pi-cwd`, etc.) into `pi-home` before starting the container; it will be detected as existing content and used without initialization.
+
+When running with `docker run`, mount the host directory at `/home/node`:
 
 ```sh
-mkdir -p pi-agent pi-cwd
+mkdir -p pi-home
 docker run --rm -p 127.0.0.1:30141:30141 \
-  -e PI_WEB_PASSWORD= \
-  -v "$PWD/pi-agent:/home/node/.pi/agent" \
-  -v "$PWD/pi-cwd:/home/node/pi-cwd" \
+  -v "$PWD/pi-home:/home/node" \
   ghcr.io/mrleecha/pi-web:latest
 ```
 
-Additional host paths can be bind-mounted as needed, for example:
-
-- `~/.ssh:/home/node/.ssh` — SSH keys and `known_hosts` for cloning private repositories (ensure the container user can read the private key and write `known_hosts` when needed; permissions should be `700` on the directory and `600` on private keys)
-- `~/.gitconfig:/home/node/.gitconfig` — Git configuration
-- `~/.agents/skills:/home/node/.agents/skills` — only if you use global Agent Skills; the image does not pre-create this directory
-- A project directory mounted at the same absolute path inside the container, if sessions should use it directly
-
-The image does not pre-create `~/.agents/skills`; pi-web and pi create runtime data on demand.
+Other paths such as `~/.ssh`, `~/.gitconfig`, `~/.agents/skills`, or project files can simply live inside the host `pi-home` directory (or be bind-mounted separately if desired).
 
 ## Bash completion
 
@@ -100,11 +95,9 @@ Each build resolves the latest pi-web npm release and passes the version as a bu
 
 ```sh
 docker build -t pi-web:latest .
-mkdir -p pi-home/agent pi-home/cwd
+mkdir -p pi-home
 docker run --rm -p 127.0.0.1:30141:30141 \
-  -e PI_WEB_PASSWORD= \
-  -v "$PWD/pi-home/agent:/home/node/.pi/agent" \
-  -v "$PWD/pi-home/cwd:/home/node/pi-cwd" \
+  -v "$PWD/pi-home:/home/node" \
   pi-web:latest
 ```
 

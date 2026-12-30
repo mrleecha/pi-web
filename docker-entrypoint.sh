@@ -4,6 +4,7 @@ set -eu
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
 HOME="${HOME:-/home/node}"
+SEED_DIR="/opt/pi-web-home-seed"
 
 case "$PUID" in
     ''|*[!0-9]*)
@@ -54,24 +55,12 @@ if [ "$(id -u)" -eq 0 ]; then
     [ "$(id -u node)" = "$PUID" ] || { echo "ERROR: failed to set node UID to $PUID." >&2; exit 1; }
     [ "$(id -g node)" = "$PGID" ] || { echo "ERROR: failed to set node GID to $PGID." >&2; exit 1; }
 
-    # Update image-owned home entries to the runtime UID/GID, but never cross
-    # bind mounts (for example .pi/agent, pi-cwd or an optional .ssh mount).
-    chown "$PUID:$PGID" "$HOME"
-    for entry in "$HOME"/.[!.]* "$HOME"/*; do
-        [ -e "$entry" ] || continue
-        name="${entry##*/}"
-        if [ "$name" = ".pi" ]; then
-            chown "$PUID:$PGID" "$HOME/.pi"
-            if [ -d "$HOME/.pi/agent" ] && ! mountpoint -q "$HOME/.pi/agent"; then
-                chown -R "$PUID:$PGID" "$HOME/.pi/agent"
-            fi
-            continue
-        fi
-        if mountpoint -q "$entry" 2>/dev/null; then
-            continue
-        fi
-        chown -R "$PUID:$PGID" "$entry"
-    done
+    # Keep the image seed aligned with the runtime UID/GID. Never change the
+    # ownership of a bind-mounted HOME directory; it belongs to the host.
+    chown -R "$PUID:$PGID" "$SEED_DIR"
+    if ! mountpoint -q "$HOME"; then
+        chown -R "$PUID:$PGID" "$HOME"
+    fi
 
     exec setpriv --reuid="$PUID" --regid="$PGID" --init-groups -- "$0" "$@"
 fi
@@ -83,20 +72,42 @@ fi
 
 if [ ! -w "$HOME" ]; then
     echo "ERROR: HOME directory $HOME is not writable by uid $(id -u)." >&2
+    echo "On Linux, make the bind-mounted host directory owned by PUID:PGID (default 1000:1000), or set PUID/PGID to match its owner." >&2
+    echo "On OrbStack/macOS, leave PUID/PGID at their defaults (1000:1000)." >&2
     exit 1
 fi
 
-for dir in "$HOME/.pi/agent" "$HOME/pi-cwd"; do
-    if [ ! -d "$dir" ]; then
-        mkdir -p "$dir" || {
-            echo "ERROR: could not create directory $dir." >&2
-            exit 1
-        }
+has_qualified_content() {
+    for entry in "$HOME"/.[!.]* "$HOME"/*; do
+        [ -e "$entry" ] || [ -L "$entry" ] || continue
+        name="${entry##*/}"
+        case "$name" in
+            .DS_Store|Thumbs.db|lost+found)
+                continue
+                ;;
+            *)
+                return 0
+                ;;
+        esac
+    done
+    return 1
+}
+
+if ! has_qualified_content; then
+    echo "[pi-web] HOME is empty; initializing it from the image seed."
+    if [ -d "$SEED_DIR" ]; then
+        for entry in "$SEED_DIR"/.[!.]* "$SEED_DIR"/*; do
+            [ -e "$entry" ] || continue
+            name="${entry##*/}"
+            cp -a "$entry" "$HOME/$name"
+        done
     fi
-    if [ ! -w "$dir" ]; then
+fi
+
+for dir in "$HOME/.pi/agent" "$HOME/pi-cwd"; do
+    if [ -e "$dir" ] && [ ! -w "$dir" ]; then
         echo "ERROR: directory $dir is not writable by uid $(id -u)." >&2
         echo "On Linux, make the bind-mounted host directory owned by PUID:PGID (default 1000:1000), or set PUID/PGID to match its owner." >&2
-        echo "On OrbStack/macOS, leave PUID/PGID at their defaults (1000:1000)." >&2
         exit 1
     fi
 done

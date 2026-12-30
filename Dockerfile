@@ -57,11 +57,15 @@ RUN usermod -aG sudo node \
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
     && printf '\n# Enable programmable completion for interactive bash shells.\nif ! shopt -oq posix; then\n  if [ -f /usr/share/bash-completion/bash_completion ]; then\n    . /usr/share/bash-completion/bash_completion\n  fi\nfi\n' >> /etc/bash.bashrc \
+    && mkdir -p /opt/pi-web-home-seed/.pi/agent \
+        /opt/pi-web-home-seed/pi-cwd \
+    && if [ -d /etc/skel ]; then cp -a /etc/skel/. /opt/pi-web-home-seed/; fi \
+    && chown -R node:node /opt/pi-web-home-seed \
     && mkdir -p /home/node/.pi/agent /home/node/pi-cwd \
     && chown -R node:node /home/node
 
 # The entrypoint starts as root to apply PUID/PGID to the node user and then
-# drops privileges to node before checking mounted directories and running pi-web.
+# drops privileges to node before initializing an empty HOME and running pi-web.
 USER root
 WORKDIR /home/node
 

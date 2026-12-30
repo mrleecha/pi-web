@@ -6,12 +6,7 @@ services:
       - "127.0.0.1:30141:30141"
     volumes:
       - type: bind
-        source: ./pi-home/agent
-        target: /home/node/.pi/agent
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./pi-home/cwd
-        target: /home/node/pi-cwd
+        source: ./pi-home
+        target: /home/node
         bind:
           create_host_path: false
